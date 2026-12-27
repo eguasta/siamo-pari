@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- La pagina non puo' contattare nessun altro sito: i dati non escono da soli. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
+<title>Siamo Pari</title>
+<meta name="description" content="Dividi le spese con gli amici. I dati restano sui vostri dispositivi.">
+<meta name="theme-color" content="#0f766e">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header><a id="back" href="#/" aria-label="Indietro" hidden>‹</a><h1 id="title">Siamo Pari</h1><a id="gear" href="#/impostazioni" aria-label="Impostazioni" hidden>⚙</a></header>
+<main id="main"></main>
+<div id="toast" role="status" hidden></div>
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

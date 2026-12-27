@@ -1,0 +1,53 @@
+<!DOCTYPE html><meta charset="utf-8"><pre id="out">running</pre><iframe id="f" width="400" height="800"></iframe>
+<script type="module">
+// Giro completo: Anna crea gruppo e spesa, manda il link; Bruno lo apre, aggiunge una spesa e rimanda il link ad Anna.
+if (location.hostname !== 'localhost') throw new Error('Solo sul server di prova');
+const out = [], show = () => { document.getElementById('out').textContent = out.join('\n'); };
+const ok = (v, m) => { out.push((v ? 'PASS ' : 'FAIL ') + m); show(); };
+const f = document.getElementById('f'), D = () => f.contentDocument, q = s => D()?.querySelector(s), txt = () => q('main')?.textContent ?? '';
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (t, m) => { for (let i = 0; i < 80; i++) { if (t()) return; await wait(50); } throw new Error('attesa: ' + m + ' | ' + txt() + ' | ' + q('#toast')?.textContent); };
+const KEY = 'siamopari.data'; let sent = '';
+const open = async hash => {
+  f.src = 'about:blank'; await wait(100); f.src = '/' + hash; await until(() => q('main')?.children.length, 'apertura');
+  const w = f.contentWindow; w.confirm = () => true;
+  Object.defineProperty(w.navigator, 'share', { value: async x => { sent = x.url; }, configurable: true });
+};
+const fill = (form, v) => { for (const k in v) q(`${form} [name=${k}]`).value = v[k]; q(form).requestSubmit(); };
+const login = async (name, phone) => { await until(() => q('#login'), 'login'); fill('#login', { name, phone }); await until(() => !q('#login'), 'entrata'); };
+const spesa = async (desc, amount) => { q('.actions a').click(); await until(() => q('#exp'), 'modulo'); fill('#exp', { desc, amount }); await until(() => q('#share'), 'gruppo'); };
+try {
+  localStorage.removeItem(KEY);
+  await open(''); await login('Anna', '333 0000001'); await until(() => q('#new'), 'home');
+  fill('#new', { name: '<b>Mare</b>' }); await until(() => q('#add'), 'gruppo');
+  ok(q('#title').textContent === '<b>Mare</b>' && !D().querySelector('#title b'), 'nome mostrato come testo');
+  fill('#add', { name: 'Bruno', phone: '3330000002' }); await until(() => txt().includes('Persone (2)'), 'membro');
+  await spesa('Traghetto', '50,00');
+  ok(/Bruno → Tu\s*25,00/.test(txt()), 'Bruno deve 25'); ok(q('#share').textContent === 'Invia modifiche', 'ricorda di inviare');
+  q('#share').click(); await until(() => q('#share').textContent === 'Condividi', 'invio'); const link1 = sent; const anna = localStorage.getItem(KEY);
+
+  localStorage.removeItem(KEY);
+  await open(link1.slice(link1.indexOf('#'))); await login('Bruno', '+39 3330000002'); await until(() => q('#ok'), 'ricevuto');
+  ok(txt().includes('Da Anna') && !f.contentWindow.location.hash.includes('u='), 'invito dopo il login, link tolto dall\'indirizzo');
+  q('#ok').click(); await until(() => q('#share'), 'gruppo di Bruno');
+  ok(/Tu → Anna\s*25,00/.test(txt()) && !q('#join'), 'Bruno riconosciuto dal numero');
+  await spesa('Gelato', '10'); ok(/Tu → Anna\s*20,00/.test(txt()), 'ora deve 20');
+  q('[data-pay]').click(); await until(() => txt().includes('Siamo pari!'), 'pareggio'); ok(true, 'pagato: siamo pari');
+  sent = ''; q('#share').click(); await until(() => sent, 'invio 2');
+
+  localStorage.setItem(KEY, anna);
+  await open(''); await until(() => q('#paste'), 'home Anna');
+  fill('#paste', { code: 'Ecco:\n' + sent }); await until(() => q('#ok'), 'ricevuto da Anna');
+  ok(txt().includes('Novità: 2'), 'Anna vede 2 novità'); q('#ok').click(); await until(() => q('#share'), 'gruppo di Anna');
+  ok(txt().includes('Siamo pari!') && txt().includes('Gelato'), 'Anna ha gli stessi dati');
+  q('main a[href*="/spesa/"]').click(); await until(() => q('#del'), 'modifica'); q('#del').click(); await until(() => q('#share'), 'eliminata');
+  ok(!txt().includes('Siamo pari!'), 'eliminare una spesa riapre i conti');
+  q('[data-del]').click(); await wait(100); ok(/non si può togliere/.test(q('#toast').textContent), 'chi ha movimenti non si toglie');
+  const store = await import('/js/store.js'); const before = localStorage.getItem(KEY), copy = store.backupText();
+  store.wipe(); store.restore(copy);
+  ok(JSON.stringify(store.load().me) === JSON.stringify(JSON.parse(before).me) && store.backupText() === copy, 'copia e ripristino');
+  await navigator.serviceWorker.ready; ok((await (await caches.open('siamopari-v0.1.0')).keys()).length === 10, 'pronta per l\'uso offline');
+} catch (e) { out.push('ERROR ' + e.message); }
+document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+fetch('/__result/ui', { method: 'POST', body: document.getElementById('out').textContent });
+</script>

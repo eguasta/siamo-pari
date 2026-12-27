@@ -1,0 +1,52 @@
+<!DOCTYPE html><meta charset="utf-8"><pre id="out">running</pre>
+<script type="module">
+// Conti, unione dei dati e codice dei link.
+import * as c from '/js/core.js';
+const out = [], ok = (v, m) => out.push((v ? 'PASS ' : 'FAIL ') + m), eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.stringify(a) === JSON.stringify(b) ? '' : ` (${JSON.stringify(a)})`));
+const A = '+393330000001', B = '+393330000002', C = '+393330000003', P = [A, B, C];
+const fails = async f => { try { await f(); return false; } catch { return true; } };
+try {
+  eq([c.normPhone('333 000 0001'), c.normPhone('0039 333-0000001'), c.normPhone('+41 79 123 45 67'), c.normPhone('12'), c.normPhone('abc')], [A, A, '+41791234567', null, null], 'telefono');
+  eq(['12,5', '12.50', '0,29', '1234', '1.234', '-3', '0', '', '1e3'].map(c.parseAmount), [1250, 1250, 29, 123400, null, null, null, null, null], 'importi');
+  const g = c.newGroup();
+  c.put(g, { id: 'meta', t: 'g', name: 'Prova' }, A);
+  P.forEach((p, i) => c.put(g, { id: 'm:' + p, t: 'm', phone: p, name: 'ABC'[i] }, A));
+  c.put(g, { id: c.newId(), t: 'e', desc: 'Cena', amount: 10000, date: '2026-12-27', payer: A, split: P }, A);
+  const b = c.balances(g);
+  eq(Object.values(b).reduce((x, y) => x + y), 0, 'i saldi fanno zero anche con 100/3');
+  ok(b[A] === 6666 || b[A] === 6667, 'chi paga riceve due terzi');
+  for (const p of c.settle(b)) c.put(g, { id: c.newId(), t: 'p', date: '2026-12-27', ...p }, A);
+  ok(Object.values(c.balances(g)).every(x => x === 0), 'dopo i pagamenti proposti tutti a zero');
+
+  // Tre telefoni modificano a caso e si scambiano i dati in ordine casuale.
+  const copy = x => JSON.parse(JSON.stringify(x)), rnd = n => Math.floor(Math.random() * n);
+  let same = true, zero = true, few = true;
+  for (let k = 0; k < 40; k++) {
+    const ph = [copy(g), copy(g), copy(g)];
+    for (let i = 0; i < 40; i++) {
+      const w = rnd(3), x = ph[w], es = c.movements(x);
+      if (rnd(4) === 0) c.merge(x, copy(ph[rnd(3)]));
+      else if (rnd(3) && es.length) c.put(x, { ...es[rnd(es.length)], amount: 1 + rnd(9999), del: rnd(5) === 0 }, P[w]);
+      else c.put(x, { id: c.newId(), t: 'e', desc: 'x' + i, amount: 1 + rnd(9999), date: '2026-12-27', payer: P[rnd(3)], split: P.slice(rnd(3)) }, P[w]);
+    }
+    const sorted = x => JSON.stringify(Object.keys(x.recs).sort().map(i => x.recs[i]));
+    const r1 = c.merge(c.merge(copy(ph[0]), ph[1]), ph[2]), r2 = c.merge(c.merge(copy(ph[2]), ph[0]), ph[1]);
+    same &&= sorted(r1) === sorted(r2) && c.changes(r1, r2).length === 0;
+    const bb = c.balances(r1); zero &&= Object.values(bb).reduce((x, y) => x + y, 0) === 0; few &&= c.settle(bb).length <= 2;
+  }
+  ok(same, 'ordine diverso, stesso risultato'); ok(zero, 'saldi sempre a somma zero'); ok(few, 'al massimo n-1 pagamenti');
+
+  const code = await c.encode(g, A), back = await c.decode('Ciao!\nhttps://x.it/app/#u=' + code);
+  eq(back.group.recs, g.recs, 'il link riporta gli stessi dati'); eq(back.from, A, 'mittente');
+  ok(await fails(() => c.decode(code.slice(0, -20))), 'link tagliato rifiutato');
+  ok(await fails(() => c.decode('ciao come va')), 'testo qualsiasi rifiutato');
+  const meta = g.recs.meta, bad = r => fails(() => c.cleanGroup({ id: g.id, recs: [meta, r] }));
+  const e = c.movements(g).find(x => x.t === 'e');
+  ok(await bad({ ...e, id: '__proto__' }) && await bad({ ...e, id: 'constructor' }) && await bad({ ...e, amount: 1.5 }) && await bad({ ...e, amount: -1 }) && await bad({ ...e, payer: '<b>' }) && await bad({ ...e, split: [] }), 'record non validi rifiutati');
+  const big = c.newGroup(); big.recs = { ...g.recs };
+  for (let i = 0; i < 100; i++) c.put(big, { id: c.newId(), t: 'e', desc: 'Spesa numero ' + i, amount: 1 + rnd(9999), date: '2026-12-27', payer: P[rnd(3)], split: P }, A);
+  out.push('INFO link con 100 spese: ' + (await c.encode(big, A)).length + ' caratteri');
+} catch (e) { out.push('ERROR ' + e.stack); }
+document.getElementById('out').textContent = out.join('\n') + '\nDONE';
+fetch('/__result/core', { method: 'POST', body: document.getElementById('out').textContent });
+</script>
